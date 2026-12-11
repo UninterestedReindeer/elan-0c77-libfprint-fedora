@@ -3,7 +3,26 @@
 ![status: working](https://img.shields.io/badge/status-working-brightgreen)
 ![license: LGPL-2.1+](https://img.shields.io/badge/license-LGPL--2.1%2B-blue)
 ![tested: Ubuntu 26.04](https://img.shields.io/badge/tested-Ubuntu%2026.04-orange)
+![tested: Fedora 45](https://img.shields.io/badge/tested-Fedora%2045-blue)
 [![latest release](https://img.shields.io/github/v/release/Alexys829/elan-0c77-libfprint)](https://github.com/Alexys829/elan-0c77-libfprint/releases/latest)
+
+## Special thanks
+
+Special thanks to [Alexys829](https://github.com/Alexys829), the author of the
+[original repository](https://github.com/Alexys829/elan-0c77-libfprint). The patches and
+the work behind them are theirs; this fork adds Fedora support.
+
+**Why this repository?** My sensor runs firmware **3.12** (`0x312`), the same firmware
+these patches were developed and tested on. Another option,
+[inumineq/libfprint-elan-0c77](https://github.com/inumineq/libfprint-elan-0c77), was
+tested on firmware 3.16 and built on Arch, so this one was the closer match. After three
+small changes to the patches, it worked on Fedora 45.
+
+To check your firmware, look at `bcdDevice`:
+
+```bash
+lsusb -v -d 04f3:0c77 2>/dev/null | grep bcdDevice
+```
 
 Patches that make the **ELAN `04f3:0c77`** fingerprint reader
 ("ELAN:ARM-M4", Match-on-Chip, firmware `0x312` / 3.18) work on Linux. The reader
@@ -11,8 +30,10 @@ ships in some **ASUS ExpertBook** laptops and is **not** supported by stock
 libfprint. These patches teach libfprint's `elanmoc` driver to drive it: **enroll,
 verify and PAM fingerprint login all work**.
 
-Tested on **Ubuntu 26.04 (resolute), libfprint 1.95.1+tod1**. The patches are small
-and re-apply cleanly on other versions — see [Build from source](#build-from-source).
+Tested on **Ubuntu 26.04 (resolute), libfprint 1.95.1+tod1**, and on **Fedora 45,
+libfprint 1.94.100**. Other versions may need the patches adjusted — see
+[Build from source](#build-from-source). Fedora uses its own copies in
+`fedora/patches/`, with three small changes to fit its source.
 
 > No proprietary blob is required. There is **no** `libfprint-2-tod1-elan` package
 > (it has never existed in the Ubuntu archive); ignore any guide that tells you to
@@ -26,8 +47,8 @@ and re-apply cleanly on other versions — see [Build from source](#build-from-s
 | Chip | ELAN:ARM-M4, Match-on-Chip |
 | Firmware | `0x312` (3.18) |
 | Laptop | ASUS ExpertBook (and likely siblings with the same module) |
-| Tested on | Ubuntu 26.04, libfprint `1.95.1+tod1` |
-| Other versions | Use [Build from source](#build-from-source) — the patches re-apply cleanly |
+| Tested on | Ubuntu 26.04, libfprint `1.95.1+tod1`; Fedora 45, libfprint `1.94.100` |
+| Other versions | Use [Build from source](#build-from-source) — the patches may need adjusting |
 
 The prebuilt `.deb`s ([Releases](https://github.com/Alexys829/elan-0c77-libfprint/releases/latest)
 or [`prebuilt/`](prebuilt/)) match libfprint **1.95.1+tod1** only; on any other version,
@@ -40,7 +61,7 @@ build from source.
 - [Quick start](#quick-start)
 - [Install (prebuilt .deb)](#install-prebuilt-deb)
 - [Build from source](#build-from-source)
-- [Hold the packages (important)](#hold-the-packages-important)
+- [Hold the package (important)](#hold-the-package-important)
 - [Enroll a finger and enable fingerprint login](#enroll-a-finger-and-enable-fingerprint-login)
 - [Increase the number of retries](#increase-the-number-of-retries)
 - [Fingerprint for sudo](#fingerprint-for-sudo)
@@ -67,7 +88,12 @@ sudo pam-auth-update    # tick "Fingerprint authentication" for login/sudo
 
 On any other libfprint version, use [`./build.sh`](#build-from-source) instead.
 
+**Fedora:** don't run `install.sh`, `build.sh` or `uninstall.sh`; they are for Ubuntu.
+Follow [Build from source → Fedora](#fedora).
+
 ## Install (prebuilt .deb)
+
+Ubuntu only. There is no prebuilt package for Fedora here.
 
 **From a clone** — `install.sh` installs the two `.deb` files from
 [`prebuilt/`](prebuilt/), pins them with `apt-mark hold` so updates can't overwrite
@@ -96,7 +122,9 @@ The prebuilt packages only match libfprint **1.95.1+tod1**. If your version diff
 
 ## Build from source
 
-Robust on any release: it fetches your distro's libfprint source, re-applies the
+### Ubuntu
+
+`build.sh` fetches your distro's libfprint source, re-applies the
 patches and rebuilds matching `.deb` files.
 
 ```bash
@@ -113,7 +141,54 @@ quilt patches from [`patches/`](patches/), and builds with the test suite disabl
 
 Set `DEBEMAIL` / `DEBFULLNAME` first if you want your name in the changelog entry.
 
-## Hold the packages (important)
+### Fedora
+
+Tested with Fedora 45 and libfprint `1.94.100`. Check yours with `rpm -q libfprint`.
+
+**1. Get the tools and source**
+
+```bash
+sudo dnf install git rpm-build rpmdevtools dnf5-plugins fprintd fprintd-pam
+rpmdev-setuptree
+cd ~
+git clone https://github.com/YOUR-USERNAME/elan-0c77-libfprint.git
+dnf download --source libfprint
+rpm -ivh libfprint-*.src.rpm
+```
+
+**2. Add the patches to the spec file**
+
+```bash
+n=9000
+for p in $(grep -v '^#' elan-0c77-libfprint/fedora/patches/series); do
+  cp "elan-0c77-libfprint/fedora/patches/$p" rpmbuild/SOURCES/
+  sed -i "/^Source0:/i Patch$n: $p" rpmbuild/SPECS/libfprint.spec
+  n=$((n+1))
+done
+```
+
+**3. Build** (tests are skipped)
+
+```bash
+sudo dnf builddep rpmbuild/SPECS/libfprint.spec
+rpmbuild -bb --nocheck --define "dist $(rpm -E %dist).elan" rpmbuild/SPECS/libfprint.spec
+```
+
+Continue only if the build ends with `exit 0`.
+
+**4. Install**
+
+```bash
+sudo dnf install ~/rpmbuild/RPMS/x86_64/libfprint-[0-9]*.elan.x86_64.rpm
+rpm -q libfprint    # must contain .elan
+sudo systemctl restart fprintd
+```
+
+Then [hold the package](#hold-the-package-important).
+
+## Hold the package (important)
+
+### Ubuntu
 
 Without a hold, the next `apt upgrade` reinstalls the stock libfprint and the sensor
 **stops working**:
@@ -128,18 +203,55 @@ To update libfprint later, `unhold`, upgrade, then rebuild from source and re-ho
 sudo apt-mark unhold libfprint-2-2 libfprint-2-tod1
 ```
 
+### Fedora
+
+Lock the version so `dnf upgrade` does not replace the patched library:
+
+```bash
+sudo dnf versionlock add libfprint
+sudo dnf versionlock list
+```
+
+While locked, you get no libfprint updates. To update, remove the lock, upgrade,
+then rebuild and lock again:
+
+```bash
+sudo dnf versionlock delete libfprint
+sudo dnf upgrade libfprint
+```
+
 ## Enroll a finger and enable fingerprint login
 
 ```bash
 fprintd-enroll          # press/lift the finger at each prompt (~10 times)
 fprintd-verify          # expect: Verify result: verify-match (done)
+fprintd-verify          # with a different finger, expect: verify-no-match
+```
+
+Enable fingerprint login only after both results are correct.
+
+### Ubuntu
+
+```bash
 sudo pam-auth-update    # tick "Fingerprint authentication" (space), then OK
 ```
 
 After `pam-auth-update`, the graphical login, the lock screen and `sudo` accept the
 fingerprint, falling back to the password if you don't use it.
 
+### Fedora
+
+```bash
+sudo authselect enable-feature with-fingerprint
+sudo authselect apply-changes
+```
+
+**GNOME on Fedora 45:** the first login after boot still needs your password. GNOME 51
+[turns fingerprint off there by design](https://discussion.fedoraproject.org/t/fedora-45-gnome-51-disabling-initial-gdm-fingerprint-login-weakens-password-security-and-breaks-authselect-oo7-daemon-workflows/207728).
+
 ## Increase the number of retries
+
+### Ubuntu
 
 By default the PAM profile allows **a single** attempt (`max-tries=1`). To raise it to
 5 permanently (survives package updates, because it edits the pam-auth-update template):
@@ -153,10 +265,15 @@ grep fprintd /etc/pam.d/common-auth      # verify: max-tries=5 timeout=15
 `max-tries` = failed scans before falling back to the password; `timeout` = seconds to
 wait for a finger per request.
 
+### Fedora
+
+The Ubuntu commands don't apply, because `authselect` manages the PAM files. Don't edit
+those files directly. Changing the retry count on Fedora has not been tested here.
+
 ## Fingerprint for sudo
 
-Works automatically once `pam-auth-update` has enabled fingerprint auth: `sudo` includes
-`common-auth`, which contains `pam_fprintd`. Test it:
+Works once fingerprint authentication is enabled (`pam-auth-update` on Ubuntu,
+`authselect` on Fedora). Test it:
 
 ```bash
 sudo -k && sudo echo "authenticated by fingerprint"
@@ -267,9 +384,16 @@ See [`patches/`](patches/) for the eleven quilt patches (order in
   middle, they occupy slots 0, 1 and 2.
 - **Stopped working after `apt upgrade`** — the hold was dropped; reinstall the `.debs`
   and re-run `apt-mark hold`, or rebuild with `build.sh`.
+- **Stopped working after `dnf upgrade`** (Fedora) — check `rpm -q libfprint`. If `.elan`
+  is gone, reinstall or rebuild the package and lock it again.
+- **Correct finger never matches on Fedora** — check that the patched package is the one
+  installed. `rpm -q libfprint` must contain `.elan`, and `rpm -V libfprint` should not
+  report `libfprint-2.so` as changed (that means it was overwritten by hand).
 - **Sensor missing from `lsusb`** — enable it in the BIOS/UEFI.
 
 ## Uninstall
+
+### Ubuntu
 
 Revert to the stock Ubuntu libfprint:
 
@@ -278,6 +402,14 @@ Revert to the stock Ubuntu libfprint:
 ```
 
 This removes the hold and reinstalls the official packages from the archive.
+
+### Fedora
+
+```bash
+sudo dnf versionlock delete libfprint
+sudo dnf distro-sync libfprint
+sudo systemctl restart fprintd
+```
 
 ## Upstreaming
 
