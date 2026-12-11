@@ -59,7 +59,8 @@ build from source.
 ## Table of contents
 
 - [Quick start](#quick-start)
-- [Install (prebuilt .deb)](#install-prebuilt-deb)
+- [Install (prebuilt .deb, Ubuntu)](#install-prebuilt-deb)
+- [Install (prebuilt .rpm, Fedora)](#install-prebuilt-rpm-fedora)
 - [Build from source](#build-from-source)
 - [Hold the package (important)](#hold-the-package-important)
 - [Enroll a finger and enable fingerprint login](#enroll-a-finger-and-enable-fingerprint-login)
@@ -89,11 +90,12 @@ sudo pam-auth-update    # tick "Fingerprint authentication" for login/sudo
 On any other libfprint version, use [`./build.sh`](#build-from-source) instead.
 
 **Fedora:** don't run `install.sh`, `build.sh` or `uninstall.sh`; they are for Ubuntu.
-Follow [Build from source → Fedora](#fedora).
+On Fedora 45, use the [prebuilt .rpm](#install-prebuilt-rpm-fedora); otherwise
+[build from source](#fedora).
 
 ## Install (prebuilt .deb)
 
-Ubuntu only. There is no prebuilt package for Fedora here.
+Ubuntu only. For Fedora, see [Install (prebuilt .rpm, Fedora)](#install-prebuilt-rpm-fedora).
 
 **From a clone** — `install.sh` installs the two `.deb` files from
 [`prebuilt/`](prebuilt/), pins them with `apt-mark hold` so updates can't overwrite
@@ -119,6 +121,28 @@ sudo systemctl restart fprintd
 
 The prebuilt packages only match libfprint **1.95.1+tod1**. If your version differs,
 `dpkg` will refuse or the ABI won't match — build from source instead.
+
+## Install (prebuilt .rpm, Fedora)
+
+For **Fedora 45, x86_64** with libfprint `1.94.100`. Check yours first:
+
+```bash
+rpm -q libfprint
+```
+
+If your version is newer, don't install this package; [build from source](#fedora).
+
+```bash
+https://github.com/UninterestedReindeer/elan-0c77-libfprint-fedora
+cd elan-0c77-libfprint
+sudo dnf install fprintd fprintd-pam dnf5-plugins
+sudo dnf install ./prebuilt/libfprint-[0-9]*.elan.x86_64.rpm
+sudo dnf versionlock add libfprint
+sudo systemctl restart fprintd
+```
+
+Then [enroll a finger](#enroll-a-finger-and-enable-fingerprint-login). The matching
+source package (`.src.rpm`) is in `prebuilt/` too.
 
 ## Build from source
 
